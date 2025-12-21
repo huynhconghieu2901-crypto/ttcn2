@@ -1,6 +1,12 @@
 <?php
+/**
+ * XỬ LÝ ĐẶT HÀNG VỚI GỬI EMAIL
+ * File: auth/process_order.php (CẬP NHẬT)
+ */
+
 session_start();
 require_once '../config/config.php';
+require_once '../includes/EmailService.php';
 
 header('Content-Type: application/json');
 
@@ -21,6 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $ship = floatval($data['ship'] ?? 0);
     $discount = floatval($data['discount'] ?? 0);
     $finalTotal = floatval($data['finalTotal'] ?? 0);
+    $paymentMethod = $data['paymentMethod'] ?? 'COD';
     
     // Validation
     if (empty($fullname) || empty($phone) || empty($address) || empty($items)) {
@@ -33,32 +40,31 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         
         // 1. Tìm hoặc tạo khách hàng
         $ma_khach_hang = null;
+        $customerEmail = '';
         
-        // Nếu user đã đăng nhập
         if (isset($_SESSION['user'])) {
             $ma_khach_hang = $_SESSION['user']['ma_khach_hang'];
+            $customerEmail = $_SESSION['user']['email'];
             
-            // Cập nhật thông tin
             $stmt = $conn->prepare("UPDATE khach_hang SET so_dien_thoai = ?, dia_chi = ? WHERE ma_khach_hang = ?");
             $stmt->execute([$phone, $address, $ma_khach_hang]);
         } else {
-            // Kiểm tra khách hàng đã tồn tại chưa (theo số điện thoại)
-            $stmt = $conn->prepare("SELECT ma_khach_hang FROM khach_hang WHERE so_dien_thoai = ?");
+            $stmt = $conn->prepare("SELECT ma_khach_hang, email FROM khach_hang WHERE so_dien_thoai = ?");
             $stmt->execute([$phone]);
             $existCustomer = $stmt->fetch(PDO::FETCH_ASSOC);
             
             if ($existCustomer) {
                 $ma_khach_hang = $existCustomer['ma_khach_hang'];
+                $customerEmail = $existCustomer['email'];
                 
-                // Cập nhật thông tin
                 $stmt = $conn->prepare("UPDATE khach_hang SET ho_ten = ?, dia_chi = ? WHERE ma_khach_hang = ?");
                 $stmt->execute([$fullname, $address, $ma_khach_hang]);
             } else {
-                // Tạo khách hàng mới (guest)
                 $randomEmail = 'guest_' . time() . '_' . rand(1000, 9999) . '@temp.com';
                 $stmt = $conn->prepare("INSERT INTO khach_hang (ho_ten, email, so_dien_thoai, dia_chi, role) VALUES (?, ?, ?, ?, 'customer')");
                 $stmt->execute([$fullname, $randomEmail, $phone, $address]);
                 $ma_khach_hang = $conn->lastInsertId();
+                $customerEmail = $randomEmail;
             }
         }
         
@@ -71,7 +77,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $stmt = $conn->prepare("INSERT INTO chi_tiet_don_hang (ma_don_hang, ma_san_pham, so_luong, gia) VALUES (?, ?, ?, ?)");
         
         foreach ($items as $item) {
-            // Tìm sản phẩm theo tên (vì localStorage chỉ lưu tên, không có ID)
             $stmtProduct = $conn->prepare("SELECT ma_san_pham FROM san_pham WHERE ten_san_pham = ? LIMIT 1");
             $stmtProduct->execute([$item['name']]);
             $product = $stmtProduct->fetch(PDO::FETCH_ASSOC);
@@ -80,17 +85,45 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $stmt->execute([
                     $ma_don_hang,
                     $product['ma_san_pham'],
-                    1, // Số lượng mặc định là 1
+                    1,
                     $item['price']
                 ]);
             }
         }
         
         // 4. Tạo thanh toán
-        $stmt = $conn->prepare("INSERT INTO thanh_toan (ma_don_hang, phuong_thuc, so_tien, ngay_thanh_toan) VALUES (?, 'COD', ?, NOW())");
-        $stmt->execute([$ma_don_hang, $finalTotal]);
+        $stmt = $conn->prepare("INSERT INTO thanh_toan (ma_don_hang, phuong_thuc, so_tien, ngay_thanh_toan) VALUES (?, ?, ?, NOW())");
+        $stmt->execute([$ma_don_hang, $paymentMethod, $finalTotal]);
         
         $conn->commit();
+        
+        // 5. GỬI EMAIL XÁC NHẬN (chỉ gửi nếu có email thật)
+        if ($customerEmail && !str_contains($customerEmail, '@temp.com')) {
+            $emailService = new EmailService();
+            
+            $orderData = [
+                'order_id' => $ma_don_hang,
+                'date' => date('d/m/Y H:i'),
+                'fullname' => $fullname,
+                'phone' => $phone,
+                'address' => $address,
+                'note' => $note ?: 'Không có ghi chú',
+                'items' => array_map(function($item) {
+                    return [
+                        'name' => $item['name'],
+                        'quantity' => 1,
+                        'price' => $item['price']
+                    ];
+                }, $items),
+                'subtotal' => $total,
+                'ship' => $ship,
+                'discount' => $discount,
+                'total' => $finalTotal,
+                'method' => $paymentMethod == 'COD' ? 'Thanh toán khi nhận hàng (COD)' : 'VNPay'
+            ];
+            
+            $emailService->sendOrderConfirmation($customerEmail, $fullname, $orderData);
+        }
         
         echo json_encode([
             'success' => true, 

@@ -252,9 +252,16 @@ session_start();
             <label>Ghi chú</label>
             <textarea id="note" placeholder="Ghi chú cho đơn hàng (không bắt buộc)"></textarea>
 
-            <button onclick="thanhToanCOD()" class="checkout-btn">
-                <i class="fas fa-check-circle"></i> Đặt hàng (COD)
-            </button>
+            <div style="display: flex; gap: 10px; margin-top: 20px;">
+    <button onclick="thanhToanCOD()" class="checkout-btn" style="flex: 1; background: #28a745;">
+        <i class="fas fa-money-bill-wave"></i> Thanh toán khi nhận hàng (COD)
+    </button>
+    
+    <button onclick="thanhToanVNPay()" class="checkout-btn" style="flex: 1; background: #0066cc;">
+        <i class="fas fa-credit-card"></i> Thanh toán VNPay
+    </button>
+</div>
+
         </div>
     </div>
 </main>
@@ -493,6 +500,132 @@ function thanhToanCOD() {
             
             alert("✅ Đặt hàng thành công!\n\nĐơn hàng #" + data.order_id + " đã được ghi nhận.\nChúng tôi sẽ liên hệ sớm nhất!");
             window.location.href = "hoa-don.php";
+        } else {
+            alert("❌ Lỗi: " + data.message);
+        }
+    })
+    .catch(error => {
+        document.getElementById("loadingIndicator").style.display = "none";
+        document.getElementById("cartContent").style.opacity = "1";
+        alert("❌ Có lỗi xảy ra khi đặt hàng. Vui lòng thử lại!");
+        console.error('Error:', error);
+    });
+}
+// Hàm thanh toán VNPay
+function thanhToanVNPay() {
+    const cart = JSON.parse(localStorage.getItem("cart")) || [];
+    
+    if (cart.length === 0) {
+        alert("Giỏ hàng trống! Vui lòng thêm sản phẩm trước khi đặt hàng.");
+        return;
+    }
+    
+    const fullname = document.getElementById("fullname").value.trim();
+    const phone = document.getElementById("phone").value.trim();
+    const address = document.getElementById("address").value.trim();
+    const note = document.getElementById("note").value.trim();
+    
+    // Validation
+    if (!fullname) {
+        alert("Vui lòng nhập họ và tên!");
+        document.getElementById("fullname").focus();
+        return;
+    }
+    
+    if (!phone) {
+        alert("Vui lòng nhập số điện thoại!");
+        document.getElementById("phone").focus();
+        return;
+    }
+    
+    if (!address) {
+        alert("Vui lòng nhập địa chỉ giao hàng!");
+        document.getElementById("address").focus();
+        return;
+    }
+    
+    // Tính toán
+    const subtotal = cart.reduce((sum, item) => sum + item.price, 0);
+    const ship = calculateShip(subtotal);
+    const discountData = window.currentDiscount || { discount: 0, text: "Không áp dụng" };
+    const finalTotal = subtotal + ship - discountData.discount;
+    
+    // Hiển thị loading
+    document.getElementById("loadingIndicator").style.display = "block";
+    document.getElementById("cartContent").style.opacity = "0.5";
+    
+    // Gửi đơn hàng lên server
+    fetch('../auth/process_order.php', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            fullname: fullname,
+            phone: phone,
+            address: address,
+            note: note,
+            items: cart,
+            total: subtotal,
+            ship: ship,
+            discount: discountData.discount,
+            finalTotal: finalTotal > 0 ? finalTotal : 0,
+            paymentMethod: 'VNPay'
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        document.getElementById("loadingIndicator").style.display = "none";
+        document.getElementById("cartContent").style.opacity = "1";
+        
+        if (data.success) {
+            // Lưu hóa đơn vào localStorage
+            const bill = {
+                items: cart,
+                total: subtotal,
+                ship: ship,
+                discountText: discountData.text,
+                discountValue: discountData.discount,
+                final: finalTotal > 0 ? finalTotal : 0,
+                fullname: fullname,
+                phone: phone,
+                address: address,
+                note: note || "Không có ghi chú",
+                method: "VNPay",
+                date: new Date().toLocaleString('vi-VN'),
+                order_id: data.order_id
+            };
+            
+            let bills = JSON.parse(localStorage.getItem("bills")) || [];
+            bills.push(bill);
+            localStorage.setItem("bills", JSON.stringify(bills));
+            
+            // Xóa giỏ hàng
+            localStorage.removeItem("cart");
+            window.currentDiscount = null;
+            
+            // Tạo form để chuyển sang VNPay
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '../payment/vnpay_payment.php';
+            
+            const fields = {
+                'order_id': data.order_id,
+                'amount': finalTotal > 0 ? finalTotal : 0,
+                'order_info': 'Thanh toan don hang #' + data.order_id,
+                'customer_name': fullname
+            };
+            
+            for (const key in fields) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = key;
+                input.value = fields[key];
+                form.appendChild(input);
+            }
+            
+            document.body.appendChild(form);
+            form.submit();
         } else {
             alert("❌ Lỗi: " + data.message);
         }

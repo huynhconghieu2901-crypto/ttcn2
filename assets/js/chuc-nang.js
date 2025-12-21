@@ -228,5 +228,27 @@ function thanhToanCOD() {
     alert("Đặt hàng thành công! Chuyển đến trang hóa đơn...");
     window.location.href = "hoa-don.php";
 }
+// ====== DISCOUNT (MÃ GIẢM GIÁ) ======
+function applyDiscount(code, total) {
+    let discount = 0;
+    let text = "Không áp dụng";
+    if (!code) return {discount, text};
 
+    code = code.trim().toUpperCase();
+    
+    // ĐƠN GIẢN: Giữ nguyên logic cũ hoặc fetch từ API
+    if (code === "GIAM20") {
+        discount = 20000;
+        text = "Giảm 20.000đ";
+    } else if (code === "GIAM10P") {
+        discount = Math.round(total * 0.10);
+        text = "Giảm 10%";
+    } else if (code === "GIAM50K") {
+        discount = 50000;
+        text = "Giảm 50.000đ";
+    } else {
+        text = "Mã không hợp lệ";
+    }
+    return {discount, text};
+}
 window.renderCartFromExternal = renderCartFromExternal;

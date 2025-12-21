@@ -26,6 +26,7 @@ try {
     // Nếu lỗi thì hiển thị
     die("❌ Lỗi kết nối Database: " . $e->getMessage());
 }
+// CẤU HÌNH GOOGLE API (giữ nguyên của bạn)
 
  
 ?>

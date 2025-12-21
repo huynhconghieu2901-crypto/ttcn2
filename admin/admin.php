@@ -78,7 +78,56 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         header("Location: admin.php?page=orders&msg=deleted");
         exit();
     }
+    // === QUẢN LÝ KHUYẾN MÃI ===
+if ($action == 'add_promotion') {
+    $ma_giam_gia = strtoupper(trim($_POST['ma_giam_gia']));
+    $ten_khuyen_mai = $_POST['ten_khuyen_mai'];
+    $loai_giam = $_POST['loai_giam'];
+    $gia_tri_giam = $_POST['gia_tri_giam'];
+    $don_hang_toi_thieu = $_POST['don_hang_toi_thieu'];
+    $so_luong = $_POST['so_luong'] ? $_POST['so_luong'] : NULL;
+    $ngay_bat_dau = $_POST['ngay_bat_dau'];
+    $ngay_ket_thuc = $_POST['ngay_ket_thuc'];
+    $trang_thai = $_POST['trang_thai'];
+    $mo_ta = $_POST['mo_ta'];
     
+    $sql = "INSERT INTO khuyen_mai (ma_giam_gia, ten_khuyen_mai, loai_giam, gia_tri_giam, don_hang_toi_thieu, so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, mo_ta) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    $stmt = $conn->prepare($sql);
+    $stmt->execute([$ma_giam_gia, $ten_khuyen_mai, $loai_giam, $gia_tri_giam, $don_hang_toi_thieu, $so_luong, $ngay_bat_dau, $ngay_ket_thuc, $trang_thai, $mo_ta]);
+    
+    header("Location: admin.php?page=promotions&msg=added");
+    exit();
+}
+
+if ($action == 'update_promotion') {
+    $ma = $_POST['ma_khuyen_mai'];
+    $ma_giam_gia = strtoupper(trim($_POST['ma_giam_gia']));
+    $ten_khuyen_mai = $_POST['ten_khuyen_mai'];
+    $loai_giam = $_POST['loai_giam'];
+    $gia_tri_giam = $_POST['gia_tri_giam'];
+    $don_hang_toi_thieu = $_POST['don_hang_toi_thieu'];
+    $so_luong = $_POST['so_luong'] ? $_POST['so_luong'] : NULL;
+    $ngay_bat_dau = $_POST['ngay_bat_dau'];
+    $ngay_ket_thuc = $_POST['ngay_ket_thuc'];
+    $trang_thai = $_POST['trang_thai'];
+    $mo_ta = $_POST['mo_ta'];
+    
+    $sql = "UPDATE khuyen_mai SET ma_giam_gia=?, ten_khuyen_mai=?, loai_giam=?, gia_tri_giam=?, don_hang_toi_thieu=?, so_luong=?, ngay_bat_dau=?, ngay_ket_thuc=?, trang_thai=?, mo_ta=? 
+            WHERE ma_khuyen_mai=?";
+    $stmt = $conn->prepare($sql);
+    $stmt->execute([$ma_giam_gia, $ten_khuyen_mai, $loai_giam, $gia_tri_giam, $don_hang_toi_thieu, $so_luong, $ngay_bat_dau, $ngay_ket_thuc, $trang_thai, $mo_ta, $ma]);
+    
+    header("Location: admin.php?page=promotions&msg=updated");
+    exit();
+}
+
+if ($action == 'delete_promotion') {
+    $ma = $_POST['ma_khuyen_mai'];
+    $conn->prepare("DELETE FROM khuyen_mai WHERE ma_khuyen_mai=?")->execute([$ma]);
+    header("Location: admin.php?page=promotions&msg=deleted");
+    exit();
+}
     // QUẢN LÝ DANH MỤC
     if ($action == 'add_category') {
         $ten = $_POST['ten_danh_muc'];
@@ -762,6 +811,9 @@ function formatCurrency($n) {
         <li><a href="?page=orders" class="<?= $page=='orders'?'active':'' ?>">
             <i class="fas fa-shopping-cart"></i> Đơn hàng
         </a></li>
+        <li><a href="?page=promotions" class="<?= $page=='promotions'?'active':'' ?>">
+         <i class="fas fa-percent"></i> Khuyến mãi
+        </a></li>
         <li><a href="?page=customers" class="<?= $page=='customers'?'active':'' ?>">
             <i class="fas fa-users"></i> Khách hàng
         </a></li>
@@ -1292,7 +1344,262 @@ function formatCurrency($n) {
             </div>
         </div>
 
-    <?php elseif($page == 'customers'): ?>
+   
+        <?php elseif($page == 'promotions'): ?>
+    <div class="card">
+        <div class="card-header">
+            <h2><i class="fas fa-percent"></i> Quản lý khuyến mãi</h2>
+            <button class="btn btn-success" onclick="openModal('addPromotionModal')">
+                <i class="fas fa-plus"></i> Thêm khuyến mãi
+            </button>
+        </div>
+        
+        <table>
+            <thead>
+                <tr>
+                    <th>Mã</th>
+                    <th>Mã giảm giá</th>
+                    <th>Tên khuyến mãi</th>
+                    <th>Loại</th>
+                    <th>Giá trị</th>
+                    <th>ĐH tối thiểu</th>
+                    <th>Số lượng</th>
+                    <th>Thời gian</th>
+                    <th>Trạng thái</th>
+                    <th>Hành động</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php
+                $promotions = $conn->query("SELECT * FROM khuyen_mai ORDER BY ma_khuyen_mai DESC")->fetchAll(PDO::FETCH_ASSOC);
+                foreach($promotions as $promo): 
+                    $today = date('Y-m-d');
+                    $is_expired = ($promo['ngay_ket_thuc'] && $promo['ngay_ket_thuc'] < $today);
+                    $is_upcoming = ($promo['ngay_bat_dau'] && $promo['ngay_bat_dau'] > $today);
+                ?>
+                <tr>
+                    <td><?php echo $promo['ma_khuyen_mai']; ?></td>
+                    <td><strong><?php echo htmlspecialchars($promo['ma_giam_gia']); ?></strong></td>
+                    <td><?php echo htmlspecialchars($promo['ten_khuyen_mai']); ?></td>
+                    <td>
+                        <?php if($promo['loai_giam'] == 'phan_tram'): ?>
+                            <span class="status dang_giao">Phần trăm</span>
+                        <?php else: ?>
+                            <span class="status da_xac_nhan">Tiền mặt</span>
+                        <?php endif; ?>
+                    </td>
+                    <td>
+                        <?php 
+                        if($promo['loai_giam'] == 'phan_tram') {
+                            echo number_format($promo['gia_tri_giam'], 0) . '%';
+                        } else {
+                            echo formatCurrency($promo['gia_tri_giam']);
+                        }
+                        ?>
+                    </td>
+                    <td><?php echo formatCurrency($promo['don_hang_toi_thieu']); ?></td>
+                    <td>
+                        <?php 
+                        if($promo['so_luong'] === null) {
+                            echo '<span style="color: #27ae60;">Không giới hạn</span>';
+                        } else {
+                            $remaining = $promo['so_luong'] - $promo['da_su_dung'];
+                            echo $remaining . '/' . $promo['so_luong'];
+                        }
+                        ?>
+                    </td>
+                    <td>
+                        <small>
+                            <?php echo $promo['ngay_bat_dau'] ? date('d/m/Y', strtotime($promo['ngay_bat_dau'])) : '-'; ?>
+                            <br>đến<br>
+                            <?php echo $promo['ngay_ket_thuc'] ? date('d/m/Y', strtotime($promo['ngay_ket_thuc'])) : '-'; ?>
+                        </small>
+                    </td>
+                    <td>
+                        <?php if($is_expired): ?>
+                            <span class="status huy">Hết hạn</span>
+                        <?php elseif($is_upcoming): ?>
+                            <span class="status cho_xac_nhan">Sắp diễn ra</span>
+                        <?php elseif($promo['trang_thai'] == 'active'): ?>
+                            <span class="status hoan_thanh">Đang hoạt động</span>
+                        <?php else: ?>
+                            <span class="status huy">Ngừng hoạt động</span>
+                        <?php endif; ?>
+                    </td>
+                    <td>
+                        <button class="btn btn-primary btn-sm" onclick='editPromotion(<?php echo json_encode($promo); ?>)'>
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Xác nhận xóa khuyến mãi này?')">
+                            <input type="hidden" name="action" value="delete_promotion">
+                            <input type="hidden" name="ma_khuyen_mai" value="<?php echo $promo['ma_khuyen_mai']; ?>">
+                            <button type="submit" class="btn btn-danger btn-sm">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    
+    <!-- MODAL THÊM KHUYẾN MÃI -->
+    <div id="addPromotionModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Thêm khuyến mãi mới</h2>
+                <span class="close-modal" onclick="closeModal('addPromotionModal')">&times;</span>
+            </div>
+            <form method="POST">
+                <input type="hidden" name="action" value="add_promotion">
+                
+                <div class="form-group">
+                    <label>Mã giảm giá * <small>(VD: GIAM20, SUMMER2025)</small></label>
+                    <input type="text" name="ma_giam_gia" class="form-control" required 
+                           style="text-transform:uppercase;" placeholder="VD: GIAM50K">
+                </div>
+                
+                <div class="form-group">
+                    <label>Tên khuyến mãi *</label>
+                    <input type="text" name="ten_khuyen_mai" class="form-control" required 
+                           placeholder="VD: Giảm 50K cho đơn từ 500K">
+                </div>
+                
+                <div class="form-group">
+                    <label>Loại giảm giá *</label>
+                    <select name="loai_giam" id="add_loai_giam" class="form-control" required onchange="updateLabel('add')">
+                        <option value="tien_mat">Tiền mặt (VNĐ)</option>
+                        <option value="phan_tram">Phần trăm (%)</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label id="add_gia_tri_label">Giá trị giảm * <small>(VNĐ)</small></label>
+                    <input type="number" name="gia_tri_giam" class="form-control" required 
+                           placeholder="50000" step="0.01" min="0">
+                </div>
+                
+                <div class="form-group">
+                    <label>Đơn hàng tối thiểu <small>(VNĐ)</small></label>
+                    <input type="number" name="don_hang_toi_thieu" class="form-control" 
+                           value="0" step="0.01" min="0" placeholder="0">
+                </div>
+                
+                <div class="form-group">
+                    <label>Số lượng <small>(Để trống = không giới hạn)</small></label>
+                    <input type="number" name="so_luong" class="form-control" 
+                           placeholder="Không giới hạn" min="1">
+                </div>
+                
+                <div class="form-group">
+                    <label>Ngày bắt đầu</label>
+                    <input type="date" name="ngay_bat_dau" class="form-control">
+                </div>
+                
+                <div class="form-group">
+                    <label>Ngày kết thúc</label>
+                    <input type="date" name="ngay_ket_thuc" class="form-control">
+                </div>
+                
+                <div class="form-group">
+                    <label>Trạng thái *</label>
+                    <select name="trang_thai" class="form-control" required>
+                        <option value="active">Hoạt động</option>
+                        <option value="inactive">Ngừng hoạt động</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label>Mô tả</label>
+                    <textarea name="mo_ta" class="form-control" rows="3" 
+                              placeholder="Mô tả chi tiết về khuyến mãi"></textarea>
+                </div>
+                
+                <button type="submit" class="btn btn-success" style="width:100%;">
+                    <i class="fas fa-save"></i> Lưu
+                </button>
+            </form>
+        </div>
+    </div>
+    
+    <!-- MODAL SỬA KHUYẾN MÃI -->
+    <div id="editPromotionModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Sửa khuyến mãi</h2>
+                <span class="close-modal" onclick="closeModal('editPromotionModal')">&times;</span>
+            </div>
+            <form method="POST">
+                <input type="hidden" name="action" value="update_promotion">
+                <input type="hidden" name="ma_khuyen_mai" id="edit_ma_khuyen_mai">
+                
+                <div class="form-group">
+                    <label>Mã giảm giá *</label>
+                    <input type="text" name="ma_giam_gia" id="edit_ma_giam_gia" class="form-control" required 
+                           style="text-transform:uppercase;">
+                </div>
+                
+                <div class="form-group">
+                    <label>Tên khuyến mãi *</label>
+                    <input type="text" name="ten_khuyen_mai" id="edit_ten_khuyen_mai" class="form-control" required>
+                </div>
+                
+                <div class="form-group">
+                    <label>Loại giảm giá *</label>
+                    <select name="loai_giam" id="edit_loai_giam" class="form-control" required onchange="updateLabel('edit')">
+                        <option value="tien_mat">Tiền mặt (VNĐ)</option>
+                        <option value="phan_tram">Phần trăm (%)</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label id="edit_gia_tri_label">Giá trị giảm *</label>
+                    <input type="number" name="gia_tri_giam" id="edit_gia_tri_giam" class="form-control" required 
+                           step="0.01" min="0">
+                </div>
+                
+                <div class="form-group">
+                    <label>Đơn hàng tối thiểu <small>(VNĐ)</small></label>
+                    <input type="number" name="don_hang_toi_thieu" id="edit_don_hang_toi_thieu" class="form-control" 
+                           step="0.01" min="0">
+                </div>
+                
+                <div class="form-group">
+                    <label>Số lượng <small>(Để trống = không giới hạn)</small></label>
+                    <input type="number" name="so_luong" id="edit_so_luong" class="form-control" min="1">
+                </div>
+                
+                <div class="form-group">
+                    <label>Ngày bắt đầu</label>
+                    <input type="date" name="ngay_bat_dau" id="edit_ngay_bat_dau" class="form-control">
+                </div>
+                
+                <div class="form-group">
+                    <label>Ngày kết thúc</label>
+                    <input type="date" name="ngay_ket_thuc" id="edit_ngay_ket_thuc" class="form-control">
+                </div>
+                
+                <div class="form-group">
+                    <label>Trạng thái *</label>
+                    <select name="trang_thai" id="edit_trang_thai" class="form-control" required>
+                        <option value="active">Hoạt động</option>
+                        <option value="inactive">Ngừng hoạt động</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label>Mô tả</label>
+                    <textarea name="mo_ta" id="edit_mo_ta" class="form-control" rows="3"></textarea>
+                </div>
+                
+                <button type="submit" class="btn btn-success" style="width:100%;">
+                    <i class="fas fa-save"></i> Cập nhật
+                </button>
+            </form>
+        </div>
+    </div>
+ <?php elseif($page == 'customers'): ?>
         <div class="card">
             <div class="card-header">
                 <h2><i class="fas fa-users"></i> Quản lý khách hàng</h2>
@@ -1662,6 +1969,35 @@ function formatCurrency($n) {
             event.target.classList.remove('active');
         }
     }
+    // Update label khi thay đổi loại giảm giá
+function updateLabel(mode) {
+    const select = document.getElementById(mode + '_loai_giam');
+    const label = document.getElementById(mode + '_gia_tri_label');
+    
+    if (select.value === 'phan_tram') {
+        label.innerHTML = 'Giá trị giảm * <small>(%)</small>';
+    } else {
+        label.innerHTML = 'Giá trị giảm * <small>(VNĐ)</small>';
+    }
+}
+
+// Edit promotion
+function editPromotion(promo) {
+    document.getElementById('edit_ma_khuyen_mai').value = promo.ma_khuyen_mai;
+    document.getElementById('edit_ma_giam_gia').value = promo.ma_giam_gia;
+    document.getElementById('edit_ten_khuyen_mai').value = promo.ten_khuyen_mai;
+    document.getElementById('edit_loai_giam').value = promo.loai_giam;
+    document.getElementById('edit_gia_tri_giam').value = promo.gia_tri_giam;
+    document.getElementById('edit_don_hang_toi_thieu').value = promo.don_hang_toi_thieu;
+    document.getElementById('edit_so_luong').value = promo.so_luong || '';
+    document.getElementById('edit_ngay_bat_dau').value = promo.ngay_bat_dau || '';
+    document.getElementById('edit_ngay_ket_thuc').value = promo.ngay_ket_thuc || '';
+    document.getElementById('edit_trang_thai').value = promo.trang_thai;
+    document.getElementById('edit_mo_ta').value = promo.mo_ta || '';
+    
+    updateLabel('edit');
+    openModal('editPromotionModal');
+}
   </script>
 </body>
 </html>

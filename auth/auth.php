@@ -1,6 +1,5 @@
 <?php
 session_start();
-// ✅ SỬA ĐƯỜNG DẪN CONFIG
 require_once '../config/config.php';
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
@@ -8,7 +7,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $email = trim($_POST['email']);
     $password = $_POST['password'];
 
-    // --- ĐĂNG NHẬP ---
     if ($action == 'login') {
         $stmt = $conn->prepare("SELECT * FROM khach_hang WHERE email = ?");
         $stmt->execute([$email]);
@@ -22,8 +20,37 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $checkPass = true;
             }
 
+            if (!$checkPass) {
+                $stmt = $conn->prepare("
+                    SELECT pr.reset_code, pr.expiry_time, pr.used 
+                    FROM password_resets pr
+                    WHERE pr.ma_khach_hang = ? 
+                    AND pr.used = 0
+                    AND pr.expiry_time > NOW()
+                    ORDER BY pr.expiry_time DESC
+                    LIMIT 1
+                ");
+                $stmt->execute([$user['ma_khach_hang']]);
+                $resetData = $stmt->fetch(PDO::FETCH_ASSOC);
+                
+                if ($resetData && password_verify($password, $resetData['reset_code'])) {
+                    $checkPass = true;
+                    
+                    $stmt = $conn->prepare("UPDATE password_resets SET used = 1 WHERE ma_khach_hang = ?");
+                    $stmt->execute([$user['ma_khach_hang']]);
+                    
+                    $_SESSION['require_password_change'] = true;
+                    $_SESSION['temp_login'] = true;
+                }
+            }
+
             if ($checkPass) {
                 $_SESSION['user'] = $user;
+                
+                if (isset($_SESSION['temp_login'])) {
+                    $_SESSION['info'] = "Bạn đang đăng nhập bằng mã tạm thời. Vui lòng đổi mật khẩu ngay!";
+                }
+                
                 if ($user['role'] == 'admin') {
                     header("Location: ../admin/admin.php");
                 } else {
@@ -37,7 +64,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         header("Location: ../pages/tai-khoan.php");
     }
 
-    // --- ĐĂNG KÝ ---
     elseif ($action == 'register') {
         $fullname = trim($_POST['fullname']);
         
